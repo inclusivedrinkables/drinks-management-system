@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Drinks Business Management — Foundation</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; padding-bottom: 76px; }
+    .topbar {
+      background: #1e3a8a; color: #ffffff; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      position: sticky; top: 0; z-index: 20;
+    }
+    .topbar-title { font-size: 1.05rem; font-weight: bold; }
+    .topbar-sub { font-size: 0.78rem; opacity: 0.9; margin-top: 2px; }
+    .container { max-width: 680px; margin: 14px auto; padding: 0 14px; }
+    .card {
+      background: #ffffff; border-radius: 10px; padding: 14px;
+      margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    h2 { font-size: 1.04rem; margin: 0 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+    label { display: block; font-size: 0.88rem; font-weight: bold; margin-top: 10px; margin-bottom: 4px; }
+    input {
+      width: 100%; padding: 10px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font-size: 0.98rem; background: #ffffff;
+    }
+    button {
+      padding: 10px 14px; border: none; border-radius: 8px;
+      font-size: 0.92rem; font-weight: bold; cursor: pointer;
+    }
+    .btn-primary { background: #1d4ed8; color: #ffffff; width: 100%; margin-top: 14px; padding: 12px; }
+    .btn-logout { background: rgba(255,255,255,0.18); color: #ffffff; padding: 7px 11px; font-size: 0.82rem; }
+    .pill {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.78rem; font-weight: bold; background: #dbeafe; color: #1e40af;
+    }
+    .msg {
+      margin-top: 10px; padding: 10px; border-radius: 8px;
+      font-size: 0.88rem; line-height: 1.4; display: none;
+    }
+    .msg-err { display: block; background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
+    .msg-ok { display: block; background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
+    .nav-bar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #ffffff; border-top: 1px solid #cbd5e1;
+      display: flex; overflow-x: auto; padding: 6px 8px; gap: 6px; z-index: 20;
+    }
+    .nav-btn {
+      flex: 1 0 auto; background: #f1f5f9; color: #1e293b;
+      padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; white-space: nowrap;
+    }
+    .nav-btn.active { background: #1e3a8a; color: #ffffff; }
+    .info-box {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+      padding: 10px; font-size: 0.88rem; line-height: 1.45; margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Drinks Management</div>
+      <div id="userHeaderSub" class="topbar-sub">Sign in required</div>
+    </div>
+    <button id="logoutBtn" class="btn-logout" style="display:none;" onclick="signOutUser()">Sign Out</button>
+  </div>
+
+  <div class="container">
+    <!-- LOGIN VIEW -->
+    <div id="loginView" class="card">
+      <h2>Account Sign In</h2>
+      <p style="margin:0 0 8px; font-size:0.88rem; color:#475569;">
+        Use your assigned account (Owner, Stock Officer, or Sales Officer).
+      </p>
+      <label for="loginEmail">Email Address</label>
+      <input id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com" />
+
+      <label for="loginPassword">Password</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" />
+
+      <button id="loginBtn" class="btn-primary" onclick="signInUser()">Sign In</button>
+      <div id="loginMsg" class="msg"></div>
+    </div>
+
+    <!-- AUTHENTICATED APP VIEW -->
+    <div id="appView" style="display:none;">
+      <div class="card">
+        <h2>Active Session &amp; Role</h2>
+        <div id="sessionSummary" class="info-box"></div>
+      </div>
+
+      <div id="sectionPanel" class="card">
+        <h2 id="sectionTitle">Section</h2>
+        <div id="sectionBody" class="info-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="bottomNav" class="nav-bar" style="display:none;"></div>
+
+  <script>
+    // Real Supabase project configuration[span_3](start_span)[span_3](end_span)[span_4](start_span)[span_4](end_span)
+    const SUPABASE_URL = "https://ouxfeayillwysyswswcj.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rC7qEz3YsBZfXN9Ern2iKA_JbPT_qhM";
+
+    const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+    let currentProfile = null;
+    let currentSectionKey = null;
+
+    // Navigation items mapped to allowed roles
+    const ALL_SECTIONS = [
+      { key: "dashboard", label: "Dashboard", roles: ["owner"] },
+      { key: "products", label: "Products", roles: ["owner", "stock_officer", "sales_officer"] },
+      { key: "receive_stock", label: "Receive Stock", roles: ["owner", "stock_officer"] },
+      { key: "issue_stock", label: "Issue Stock", roles: ["owner", "stock_officer", "sales_officer"] },
+      { key: "stock_count", label: "Stock Count", roles: ["owner", "stock_officer"] },
+      { key: "sales", label: "Sales", roles: ["owner", "sales_officer"] },
+      { key: "reports", label: "Reports", roles: ["owner"] },
+      { key: "activity_log", label: "Activity Log", roles: ["owner", "stock_officer", "sales_officer"] },
+      { key: "settings", label: "Settings", roles: ["owner"] }
+    ];
+
+    const ROLE_LABELS = {
+      owner: "Owner / Madam (Full Control)",
+      stock_officer: "Worker A — Stock Officer",
+      sales_officer: "Worker B — Sales Officer"
+    };
+
+    function showLoginMsg(type, text) {
+      const el = document.getElementById("loginMsg");
+      el.className = "msg " + (type === "err" ? "msg-err" : "msg-ok");
+      el.textContent = text;
+    }
+
+    async function signInUser() {
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const btn = document.getElementById("loginBtn");
+
+      if (!email || !password) {
+        showLoginMsg("err", "Please enter both email and password.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Signing in...";
+      showLoginMsg("ok", "");
+      document.getElementById("loginMsg").className = "msg";
+
+      const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+
+      btn.disabled = false;
+      btn.textContent = "Sign In";
+
+      if (error) {
+        showLoginMsg("err", "Login failed: " + error.message);
+        return;
+      }
+
+      await loadUserProfileAndApp(data.user);
+    }
+
+    async function signOutUser() {
+      await sbClient.auth.signOut();
+      currentProfile = null;
+      currentSectionKey = null;
+      document.getElementById("appView").style.display = "none";
+      document.getElementById("bottomNav").style.display = "none";
+      document.getElementById("logoutBtn").style.display = "none";
+      document.getElementById("loginView").style.display = "block";
+      document.getElementById("userHeaderSub").textContent = "Sign in required";
+      document.getElementById("loginPassword").value = "";
+    }
+
+    async function loadUserProfileAndApp(user) {
+      const { data: profile, error } = await sbClient
+        .from("profiles")
+        .select("id, full_name, role, is_active")
+        .eq("id", user.id)
+        .single();
+
+      if (error || !profile || !profile.is_active) {
+        showLoginMsg("err", "Account profile not found or inactive. Contact the owner.");
+        await sbClient.auth.signOut();
+        return;
+      }
+
+      currentProfile = profile;
+
+      // Record login in audit_logs
+      await sbClient.from("audit_logs").insert({
+        actor_id: profile.id,
+        action_type: "user_login",
+        target_table: "profiles",
+        target_id: profile.id,
+        details: { email: user.email, role: profile.role }
+      });
+
+      document.getElementById("loginView").style.display = "none";
+      document.getElementById("appView").style.display = "block";
+      document.getElementById("bottomNav").style.display = "flex";
+      document.getElementById("logoutBtn").style.display = "inline-block";
+
+      const roleText = ROLE_LABELS[profile.role] || profile.role;
+      document.getElementById("userHeaderSub").textContent = `${profile.full_name} • ${roleText}`;
+      document.getElementById("sessionSummary").innerHTML =
+        `<strong>Name:</strong> ${profile.full_name}<br/>` +
+        `<strong>Role:</strong> <span class="pill">${roleText}</span><br/>` +
+        `<strong>Database Status:</strong> Connected to live Supabase cloud database`;
+
+      const allowed = ALL_SECTIONS.filter(s => s.roles.includes(profile.role));
+      renderNav(allowed);
+      selectSection(allowed[0].key);
+    }
+
+    function renderNav(allowedSections) {
+      const nav = document.getElementById("bottomNav");
+      nav.innerHTML = allowedSections.map(sec =>
+        `<button id="nav_${sec.key}" class="nav-btn" onclick="selectSection('${sec.key}')">${sec.label}</button>`
+      ).join("");
+    }
+
+    function selectSection(key) {
+      currentSectionKey = key;
+      document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("active"));
+      const activeBtn = document.getElementById("nav_" + key);
+      if (activeBtn) activeBtn.classList.add("active");
+
+      const sec = ALL_SECTIONS.find(s => s.key === key);
+      document.getElementById("sectionTitle").textContent = sec ? sec.label : "Section";
+
+      const role = currentProfile ? currentProfile.role : "";
+      const notes = {
+        dashboard: "Phase 6 will populate live daily/weekly/monthly sales, stock alerts, and approvals here.",
+        products: role === "owner"
+          ? "Phase 3 will let you add products, edit pack counts (crate, half crate, box/carton, half box/carton), and set prices."
+          : "Phase 3 will let you view active products, pack counts, and authorized prices (read-only).",
+        receive_stock: "Phase 3 will let Stock/Owner record incoming deliveries against supplier invoices with second-person verification.",
+        issue_stock: "Phase 3/4 will handle multi-item customer orders (no single bottles), shortfall options, >GHS 50 check, and MoMo/Cash rules.",
+        stock_count: "Phase 3 will handle physical stock counts and generate discrepancy reports without automatic theft accusations.",
+        sales: "Phase 4 will handle sales records, receipts, and returns after Phase 3 is tested.",
+        reports: "Phase 6 will provide date-range reports and reconciliations for the Owner.",
+        activity_log: "Phase 3/14 will display the immutable audit & movement log from Supabase.",
+        settings: "Phase 2/8 will manage user access and business rules for the Owner."
+      };
+
+      document.getElementById("sectionBody").innerHTML =
+        `<strong>Foundation Ready for ${sec ? sec.label : key}.</strong><br/>${notes[key] || ""}`;
+    }
+
+    // Check if an active session already exists on page load
+    (async function initSession() {
+      const { data } = await sbClient.auth.getSession();
+      if (data && data.session && data.session.user) {
+        await loadUserProfileAndApp(data.session.user);
+      }
+    })();
+  </script>
+</body>
+</html>
+
+  
