@@ -10,7 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-    body { margin: 0; background: #f1f5f9; color: #0f172a; padding-bottom: 76px; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; padding-bottom: 78px; }
     .topbar {
       background: #1e3a8a; color: #ffffff; padding: 14px 16px;
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -18,27 +18,30 @@
     }
     .topbar-title { font-size: 1.05rem; font-weight: bold; }
     .topbar-sub { font-size: 0.78rem; opacity: 0.9; margin-top: 2px; }
-    .container { max-width: 680px; margin: 14px auto; padding: 0 14px; }
+    .container { max-width: 720px; margin: 14px auto; padding: 0 14px; }
     .card {
       background: #ffffff; border-radius: 10px; padding: 14px;
       margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);
     }
     h2 { font-size: 1.04rem; margin: 0 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
-    label { display: block; font-size: 0.88rem; font-weight: bold; margin-top: 10px; margin-bottom: 4px; }
-    input {
+    label { display: block; font-size: 0.86rem; font-weight: bold; margin-top: 10px; margin-bottom: 4px; }
+    input, select {
       width: 100%; padding: 10px; border: 1px solid #cbd5e1;
-      border-radius: 8px; font-size: 0.98rem; background: #ffffff;
+      border-radius: 8px; font-size: 0.96rem; background: #ffffff;
     }
     button {
       padding: 10px 14px; border: none; border-radius: 8px;
-      font-size: 0.92rem; font-weight: bold; cursor: pointer;
+      font-size: 0.9rem; font-weight: bold; cursor: pointer;
     }
-    .btn-primary { background: #1d4ed8; color: #ffffff; width: 100%; margin-top: 14px; padding: 12px; }
-    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-primary { background: #1d4ed8; color: #ffffff; width: 100%; margin-top: 12px; padding: 11px; }
+    .btn-success { background: #15803d; color: #ffffff; }
+    .btn-danger { background: #b91c1c; color: #ffffff; }
     .btn-logout { background: rgba(255,255,255,0.18); color: #ffffff; padding: 7px 11px; font-size: 0.82rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .row > button { flex: 1; }
     .pill {
       display: inline-block; padding: 3px 9px; border-radius: 999px;
-      font-size: 0.78rem; font-weight: bold; background: #dbeafe; color: #1e40af;
+      font-size: 0.76rem; font-weight: bold; background: #dbeafe; color: #1e40af;
     }
     .msg {
       margin-top: 10px; padding: 10px; border-radius: 8px;
@@ -46,6 +49,7 @@
     }
     .msg-err { display: block; background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
     .msg-ok { display: block; background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
+    .msg-warn { display: block; background: #fef9c3; color: #713f12; border: 1px solid #fde047; }
     .nav-bar {
       position: fixed; bottom: 0; left: 0; right: 0;
       background: #ffffff; border-top: 1px solid #cbd5e1;
@@ -68,7 +72,7 @@
       <div class="topbar-title">Drinks Management</div>
       <div id="userHeaderSub" class="topbar-sub">Sign in required</div>
     </div>
-    <button id="logoutBtn" class="btn-logout" style="display:none;" onclick="signOutUser()">Sign Out</button>
+    <button id="logoutBtn" class="btn-logout" style="display:none;" type="button" onclick="signOutUser()">Sign Out</button>
   </div>
 
   <div class="container">
@@ -92,13 +96,13 @@
     <!-- AUTHENTICATED APP VIEW -->
     <div id="appView" style="display:none;">
       <div class="card">
-        <h2>Active Session &amp; Role</h2>
+        <h2>Active Session</h2>
         <div id="sessionSummary" class="info-box"></div>
       </div>
 
       <div id="sectionPanel" class="card">
         <h2 id="sectionTitle">Section</h2>
-        <div id="sectionBody" class="info-box"></div>
+        <div id="sectionBody"></div>
       </div>
     </div>
   </div>
@@ -111,20 +115,18 @@
 
     const sbClient = window.supabase
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-          auth: {
-            persistSession: true,
-            autoRefreshToken: true,
-            detectSessionInUrl: false
-          }
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
         })
       : null;
 
     let currentProfile = null;
+    let currentSectionKey = null;
+    let productsCache = [];
 
     const ALL_SECTIONS = [
       { key: "dashboard", label: "Dashboard", roles: ["owner"] },
       { key: "products", label: "Products", roles: ["owner", "stock_officer", "sales_officer"] },
-      { key: "receive_stock", label: "Receive Stock", roles: ["owner", "stock_officer"] },
+      { key: "receive_stock", label: "Receive Stock", roles: ["owner", "stock_officer", "sales_officer"] },
       { key: "issue_stock", label: "Issue Stock", roles: ["owner", "stock_officer", "sales_officer"] },
       { key: "stock_count", label: "Stock Count", roles: ["owner", "stock_officer"] },
       { key: "sales", label: "Sales", roles: ["owner", "sales_officer"] },
@@ -135,8 +137,8 @@
 
     const ROLE_LABELS = {
       owner: "Owner / Madam",
-      stock_officer: "Stock Officer",
-      sales_officer: "Sales Officer"
+      stock_officer: "Worker A — Stock Officer",
+      sales_officer: "Worker B — Sales Officer"
     };
 
     function showLoginMsg(type, text) {
@@ -160,18 +162,47 @@
       ]);
     }
 
+    function packFactor(packType) {
+      return packType === "half" ? 0.5 : 1.0;
+    }
+
+    function packLabel(packType) {
+      return packType === "half" ? "Half Set" : "Full Set";
+    }
+
+    async function writeAudit(actionType, targetTable, targetId, details) {
+      if (!currentProfile || !sbClient) return;
+      try {
+        await sbClient.from("audit_logs").insert({
+          actor_id: currentProfile.id,
+          action_type: actionType,
+          target_table: targetTable,
+          target_id: targetId ? String(targetId) : null,
+          details: details || {}
+        });
+      } catch (_) {}
+    }
+
+    async function fetchProducts() {
+      const { data, error } = await sbClient
+        .from("products")
+        .select("*")
+        .order("name", { ascending: true });
+      if (error) throw error;
+      productsCache = data || [];
+      return productsCache;
+    }
+
     async function signInUser() {
       const email = document.getElementById("loginEmail").value.trim().toLowerCase();
       const password = document.getElementById("loginPassword").value;
       const btn = document.getElementById("loginBtn");
-
       clearLoginMsg();
 
       if (!sbClient) {
-        showLoginMsg("err", "Supabase SDK failed to load. Check internet connection and refresh.");
+        showLoginMsg("err", "Supabase SDK failed to load.");
         return;
       }
-
       if (!email || !password) {
         showLoginMsg("err", "Please enter both email and password.");
         return;
@@ -186,17 +217,14 @@
           15000,
           "Sign in"
         );
-
         if (error) {
           showLoginMsg("err", "Login failed: " + error.message);
           return;
         }
-
         if (!data || !data.user) {
           showLoginMsg("err", "No user returned from authentication.");
           return;
         }
-
         await loadUserProfileAndApp(data.user);
       } catch (err) {
         showLoginMsg("err", "Sign-in error: " + (err && err.message ? err.message : String(err)));
@@ -207,13 +235,9 @@
     }
 
     async function signOutUser() {
-      try {
-        if (sbClient) {
-          await sbClient.auth.signOut();
-        }
-      } catch (_) {}
-
+      try { if (sbClient) await sbClient.auth.signOut(); } catch (_) {}
       currentProfile = null;
+      currentSectionKey = null;
       document.getElementById("appView").style.display = "none";
       document.getElementById("bottomNav").style.display = "none";
       document.getElementById("logoutBtn").style.display = "none";
@@ -238,7 +262,6 @@
         showLoginMsg("err", "Profile lookup error: " + error.message);
         return;
       }
-
       if (!data || !data.is_active) {
         showLoginMsg("err", "Account profile not found or inactive for user: " + user.id);
         try { await sbClient.auth.signOut(); } catch (_) {}
@@ -246,22 +269,7 @@
       }
 
       currentProfile = data;
-
-      try {
-        await withTimeout(
-          sbClient.from("audit_logs").insert({
-            actor_id: data.id,
-            action_type: "user_login",
-            target_table: "profiles",
-            target_id: data.id,
-            details: { email: user.email, role: data.role }
-          }),
-          6000,
-          "Audit log"
-        );
-      } catch (_) {
-        // Do not block login if audit log insert is slow or restricted
-      }
+      await writeAudit("user_login", "profiles", data.id, { email: user.email, role: data.role });
 
       document.getElementById("loginView").style.display = "none";
       document.getElementById("appView").style.display = "block";
@@ -273,12 +281,13 @@
       document.getElementById("sessionSummary").innerHTML =
         `<strong>Name:</strong> ${data.full_name}<br/>` +
         `<strong>Role:</strong> <span class="pill">${roleLabel}</span><br/>` +
-        `<strong>Status:</strong> Connected to live database`;
+        `<strong>Database:</strong> Connected to live Supabase`;
 
+      await fetchProducts();
       const allowed = ALL_SECTIONS.filter(s => s.roles.includes(data.role));
       renderNav(allowed);
       if (allowed.length > 0) {
-        selectSection(allowed[0].key);
+        await selectSection(allowed[0].key);
       }
     }
 
@@ -289,15 +298,454 @@
       ).join("");
     }
 
-    function selectSection(key) {
+    async function selectSection(key) {
+      currentSectionKey = key;
       document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("active"));
       const activeBtn = document.getElementById("nav_" + key);
       if (activeBtn) activeBtn.classList.add("active");
 
       const sec = ALL_SECTIONS.find(s => s.key === key);
       document.getElementById("sectionTitle").textContent = sec ? sec.label : "Section";
-      document.getElementById("sectionBody").innerHTML =
-        `<strong>${sec ? sec.label : key}</strong> ready for live module wiring.`;
+
+      try {
+        await fetchProducts();
+      } catch (err) {
+        document.getElementById("sectionBody").innerHTML = `<div class="msg msg-err">${err.message}</div>`;
+        return;
+      }
+
+      if (key === "products") renderProductsSection();
+      else if (key === "receive_stock") await renderReceiveStockSection();
+      else if (key === "stock_count") await renderStockCountSection();
+      else if (key === "activity_log") await renderActivityLogSection();
+      else {
+        document.getElementById("sectionBody").innerHTML =
+          `<div class="info-box"><strong>${sec ? sec.label : key}</strong> — Next workflow stage ready to wire.</div>`;
+      }
+    }
+
+    function renderProductsSection() {
+      const isOwner = currentProfile.role === "owner";
+      const listHtml = productsCache.length === 0
+        ? `<div class="info-box">No drinks in database yet.${isOwner ? " Add your first drink below." : ""}</div>`
+        : productsCache.map(p => {
+            const setPrice = Number(p.wholesale_set_price || 0);
+            return `<div class="info-box">
+              <strong>${p.name}</strong><br/>
+              Crates with Drink: <strong>${Number(p.drink_sets || 0).toFixed(1)} sets</strong> |
+              Empty Crates in Shop: <strong>${Number(p.empty_crates || 0).toFixed(1)} sets</strong><br/>
+              Wholesale Price: <strong>GHS ${setPrice.toFixed(2)} / Full Set</strong> (GHS ${(setPrice * 0.5).toFixed(2)} / Half Set)
+            </div>`;
+          }).join("");
+
+      let ownerForms = "";
+      if (isOwner) {
+        const opts = productsCache.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
+        ownerForms = `
+          <div class="info-box" style="margin-top:12px;">
+            <strong>Add New Drink (Owner Only)</strong>
+            <label for="newDrinkName">Drink Name</label>
+            <input id="newDrinkName" type="text" placeholder="e.g. Club Beer" />
+
+            <label for="newDrinkPrice">Wholesale Price per Full Set (GHS)</label>
+            <input id="newDrinkPrice" type="number" step="0.01" min="0" placeholder="e.g. 120.00" />
+
+            <label for="initDrinkSets">Opening Crates with Drink (Sets)</label>
+            <input id="initDrinkSets" type="number" step="0.5" min="0" value="0" />
+
+            <label for="initEmptyCrates">Opening Empty Crates in Shop (Sets)</label>
+            <input id="initEmptyCrates" type="number" step="0.5" min="0" value="0" />
+
+            <button class="btn-primary" type="button" onclick="createDrinkProduct()">Save New Drink</button>
+            <div id="prodCreateMsg" class="msg"></div>
+          </div>
+
+          ${productsCache.length > 0 ? `
+          <div class="info-box" style="margin-top:12px;">
+            <strong>Update Wholesale Price (Owner Only)</strong>
+            <label for="priceDrinkId">Select Drink</label>
+            <select id="priceDrinkId">${opts}</select>
+
+            <label for="updatedSetPrice">New Wholesale Price per Full Set (GHS)</label>
+            <input id="updatedSetPrice" type="number" step="0.01" min="0.01" placeholder="e.g. 125.00" />
+
+            <button class="btn-primary" type="button" onclick="updateDrinkPrice()">Update Wholesale Price</button>
+            <div id="priceMsg" class="msg"></div>
+          </div>` : ""}
+        `;
+      } else {
+        ownerForms = `<div class="info-box">Wholesale prices are locked to Owner / Madam (read-only).</div>`;
+      }
+
+      document.getElementById("sectionBody").innerHTML = listHtml + ownerForms;
+    }
+
+    async function createDrinkProduct() {
+      const name = document.getElementById("newDrinkName").value.trim();
+      const price = parseFloat(document.getElementById("newDrinkPrice").value || "0");
+      const drinkSets = parseFloat(document.getElementById("initDrinkSets").value || "0");
+      const emptyCrates = parseFloat(document.getElementById("initEmptyCrates").value || "0");
+      const msg = document.getElementById("prodCreateMsg");
+
+      if (!name || isNaN(price) || price <= 0) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Enter a drink name and a valid wholesale price per full set.";
+        return;
+      }
+
+      const { data, error } = await sbClient
+        .from("products")
+        .insert({
+          name,
+          wholesale_set_price: price,
+          drink_sets: isNaN(drinkSets) ? 0 : drinkSets,
+          empty_crates: isNaN(emptyCrates) ? 0 : emptyCrates,
+          is_active: true
+        })
+        .select()
+        .single();
+
+      if (error) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Could not add drink: " + error.message;
+        return;
+      }
+
+      await writeAudit("create_product", "products", data.id, { name, wholesale_set_price: price, drink_sets: drinkSets, empty_crates: emptyCrates });
+      await fetchProducts();
+      renderProductsSection();
+    }
+
+    async function updateDrinkPrice() {
+      const productId = document.getElementById("priceDrinkId").value;
+      const newPrice = parseFloat(document.getElementById("updatedSetPrice").value);
+      const msg = document.getElementById("priceMsg");
+      const prod = productsCache.find(p => String(p.id) === String(productId));
+
+      if (!prod || isNaN(newPrice) || newPrice <= 0) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Enter a valid wholesale price above 0.";
+        return;
+      }
+
+      const oldPrice = Number(prod.wholesale_set_price || 0);
+      const { error } = await sbClient
+        .from("products")
+        .update({ wholesale_set_price: newPrice })
+        .eq("id", prod.id);
+
+      if (error) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Price update failed: " + error.message;
+        return;
+      }
+
+      try {
+        await sbClient.from("price_history").insert({
+          product_id: prod.id,
+          old_price: oldPrice,
+          new_price: newPrice,
+          changed_by: currentProfile.id
+        });
+      } catch (_) {}
+
+      await writeAudit("update_wholesale_price", "products", prod.id, { old_price: oldPrice, new_price: newPrice });
+      await fetchProducts();
+      renderProductsSection();
+    }
+
+    async function renderReceiveStockSection() {
+      if (productsCache.length === 0) {
+        document.getElementById("sectionBody").innerHTML = `<div class="info-box">Add drinks under Products first.</div>`;
+        return;
+      }
+
+      const opts = productsCache.map(p =>
+        `<option value="${p.id}">${p.name} (Drink Sets: ${Number(p.drink_sets || 0).toFixed(1)} | Empty Crates: ${Number(p.empty_crates || 0).toFixed(1)})</option>`
+      ).join("");
+
+      const { data: pendingMovements } = await sbClient
+        .from("stock_movements")
+        .select("*")
+        .eq("verification_status", "pending_verification")
+        .order("created_at", { ascending: false });
+
+      const pendingHtml = (!pendingMovements || pendingMovements.length === 0)
+        ? `<div class="info-box">No pending deliveries waiting for second-person invoice verification.</div>`
+        : pendingMovements.map(m => {
+            const p = productsCache.find(x => String(x.id) === String(m.product_id));
+            const pName = p ? p.name : m.product_id;
+            const canVerify = String(m.created_by) !== String(currentProfile.id);
+            const poolLabel = m.stock_pool === "empty_crates" ? "Empty Crates" : "Crates with Drink";
+            return `<div class="info-box">
+              <strong>${pName}</strong> • ${poolLabel} • <strong>${Number(m.set_delta).toFixed(1)} sets</strong> (${m.pack_qty} × ${packLabel(m.pack_type)})<br/>
+              Invoice Ref: <strong>${m.invoice_ref || "N/A"}</strong> • Status: <strong>Pending 2nd-Person Check</strong><br/>
+              ${canVerify
+                ? `<div class="row">
+                    <button class="btn-success" type="button" onclick="decideDelivery('${m.id}', true)">Verify Invoice &amp; Add Stock</button>
+                    <button class="btn-danger" type="button" onclick="decideDelivery('${m.id}', false)">Reject Mismatch</button>
+                   </div>`
+                : `<span style="font-size:0.8rem; color:#64748b;">Logged by you — another team member must verify invoice match.</span>`
+              }
+            </div>`;
+          }).join("");
+
+      document.getElementById("sectionBody").innerHTML = `
+        <div class="info-box">
+          <strong>Record Incoming Delivery / Empty Crate Update</strong><br/>
+          Every incoming delivery requires supplier invoice counting + second-person verification regardless of amount.
+          <label for="recDrinkId">Select Drink</label>
+          <select id="recDrinkId">${opts}</select>
+
+          <label for="recPool">Stock Type in Shop</label>
+          <select id="recPool">
+            <option value="drink_sets">Crates with Drink (Incoming Supplier Delivery)</option>
+            <option value="empty_crates">Empty Crates in Shop (Returned / Swap Empties)</option>
+          </select>
+
+          <label for="recPackType">Pack Type (Full or Half)</label>
+          <select id="recPackType">
+            <option value="full">Full (1.0 set)</option>
+            <option value="half">Half (0.5 set)</option>
+          </select>
+
+          <label for="recQty">Number of Packs</label>
+          <input id="recQty" type="number" min="1" step="1" value="1" />
+
+          <label for="recInvoice">Supplier / Receipt Reference</label>
+          <input id="recInvoice" type="text" placeholder="e.g. INV-1024" />
+
+          <button class="btn-primary" type="button" onclick="submitIncomingDelivery()">Submit for 2nd-Person Verification</button>
+          <div id="recMsg" class="msg"></div>
+        </div>
+
+        <h2 style="margin-top:16px;">Pending 2nd-Person Invoice Verification</h2>
+        ${pendingHtml}
+      `;
+    }
+
+    async function submitIncomingDelivery() {
+      const productId = document.getElementById("recDrinkId").value;
+      const stockPool = document.getElementById("recPool").value;
+      const packType = document.getElementById("recPackType").value;
+      const qty = Math.max(1, parseInt(document.getElementById("recQty").value || "1", 10));
+      const invoiceRef = document.getElementById("recInvoice").value.trim();
+      const msg = document.getElementById("recMsg");
+      const setDelta = Number((qty * packFactor(packType)).toFixed(2));
+
+      if (!invoiceRef) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Please enter the supplier/receipt reference before submitting.";
+        return;
+      }
+
+      const { data, error } = await sbClient
+        .from("stock_movements")
+        .insert({
+          product_id: productId,
+          movement_type: "incoming_delivery",
+          stock_pool: stockPool,
+          pack_type: packType,
+          pack_qty: qty,
+          set_delta: setDelta,
+          invoice_ref: invoiceRef,
+          verification_status: "pending_verification",
+          created_by: currentProfile.id
+        })
+        .select()
+        .single();
+
+      if (error) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Failed to submit delivery: " + error.message;
+        return;
+      }
+
+      await writeAudit("incoming_delivery_logged", "stock_movements", data.id, { product_id: productId, stock_pool: stockPool, set_delta: setDelta, invoice_ref: invoiceRef });
+      await renderReceiveStockSection();
+      const nextMsg = document.getElementById("recMsg");
+      nextMsg.className = "msg msg-warn";
+      nextMsg.textContent = `Logged ${setDelta.toFixed(1)} sets (${invoiceRef}). Waiting for a second person to verify invoice match before stock updates.`;
+    }
+
+    async function decideDelivery(movementId, approved) {
+      const { data: mov, error: fetchErr } = await sbClient
+        .from("stock_movements")
+        .select("*")
+        .eq("id", movementId)
+        .single();
+      if (fetchErr || !mov) return;
+
+      if (String(mov.created_by) === String(currentProfile.id)) {
+        return;
+      }
+
+      const nextStatus = approved ? "verified" : "rejected";
+      const { error: updErr } = await sbClient
+        .from("stock_movements")
+        .update({ verification_status: nextStatus, verified_by: currentProfile.id })
+        .eq("id", mov.id);
+      if (updErr) return;
+
+      if (approved) {
+        const prod = productsCache.find(p => String(p.id) === String(mov.product_id));
+        if (prod) {
+          const field = mov.stock_pool === "empty_crates" ? "empty_crates" : "drink_sets";
+          const currentVal = Number(prod[field] || 0);
+          const newVal = Number((currentVal + Number(mov.set_delta || 0)).toFixed(2));
+          await sbClient.from("products").update({ [field]: newVal }).eq("id", prod.id);
+        }
+      }
+
+      await writeAudit(approved ? "verify_incoming_delivery" : "reject_incoming_delivery", "stock_movements", mov.id, { status: nextStatus });
+      await selectSection("receive_stock");
+    }
+
+    async function renderStockCountSection() {
+      if (productsCache.length === 0) {
+        document.getElementById("sectionBody").innerHTML = `<div class="info-box">No drinks available for stock count.</div>`;
+        return;
+      }
+
+      const opts = productsCache.map(p =>
+        `<option value="${p.id}">${p.name} (Drink: ${Number(p.drink_sets || 0).toFixed(1)} | Empty: ${Number(p.empty_crates || 0).toFixed(1)})</option>`
+      ).join("");
+
+      const { data: pendingCounts } = await sbClient
+        .from("pending_approvals")
+        .select("*")
+        .eq("approval_type", "stock_count_discrepancy")
+        .eq("status", "pending")
+        .order("created_at", { ascending: false });
+
+      let ownerReviewHtml = "";
+      if (currentProfile.role === "owner") {
+        ownerReviewHtml = `<h2 style="margin-top:16px;">Pending Stock Count Reviews (Owner)</h2>` + (
+          (!pendingCounts || pendingCounts.length === 0)
+            ? `<div class="info-box">No stock count discrepancies awaiting review.</div>`
+            : pendingCounts.map(a => {
+                const d = a.payload || {};
+                return `<div class="info-box">
+                  <strong>${d.product_name || "Drink"}</strong> (${d.pool === "empty_crates" ? "Empty Crates" : "Crates with Drink"})<br/>
+                  System: <strong>${Number(d.system_sets || 0).toFixed(1)}</strong> | Counted: <strong>${Number(d.counted_sets || 0).toFixed(1)}</strong> |
+                  Diff: <strong>${Number(d.diff || 0) >= 0 ? "+" : ""}${Number(d.diff || 0).toFixed(1)}</strong><br/>
+                  <div class="row">
+                    <button class="btn-success" type="button" onclick="decideStockCount('${a.id}', true)">Approve &amp; Sync Count</button>
+                    <button class="btn-danger" type="button" onclick="decideStockCount('${a.id}', false)">Keep System Balance</button>
+                  </div>
+                </div>`;
+              }).join("")
+        );
+      }
+
+      document.getElementById("sectionBody").innerHTML = `
+        <div class="info-box">
+          <strong>Record Physical Count</strong><br/>
+          Differences are sent to Madam for review without automatic theft accusations.
+          <label for="cntDrinkId">Select Drink</label>
+          <select id="cntDrinkId">${opts}</select>
+
+          <label for="cntPool">What Are You Counting?</label>
+          <select id="cntPool">
+            <option value="drink_sets">Crates with Drink in Shop (Sets)</option>
+            <option value="empty_crates">Empty Crates in Shop (Sets)</option>
+          </select>
+
+          <label for="cntActualSets">Physical Count (Sets, e.g. 10 or 4.5)</label>
+          <input id="cntActualSets" type="number" step="0.5" min="0" placeholder="Enter counted sets" />
+
+          <button class="btn-primary" type="button" onclick="submitPhysicalCount()">Submit Physical Count</button>
+          <div id="cntMsg" class="msg"></div>
+        </div>
+        ${ownerReviewHtml}
+      `;
+    }
+
+    async function submitPhysicalCount() {
+      const productId = document.getElementById("cntDrinkId").value;
+      const pool = document.getElementById("cntPool").value;
+      const counted = parseFloat(document.getElementById("cntActualSets").value);
+      const msg = document.getElementById("cntMsg");
+      const prod = productsCache.find(p => String(p.id) === String(productId));
+
+      if (!prod || isNaN(counted) || counted < 0) {
+        msg.className = "msg msg-err";
+        msg.textContent = "Enter a valid physical count (0 or higher).";
+        return;
+      }
+
+      const systemSets = Number(prod[pool] || 0);
+      const diff = Number((counted - systemSets).toFixed(2));
+
+      if (diff === 0) {
+        await writeAudit("stock_count_match", "products", prod.id, { pool, counted_sets: counted });
+        msg.className = "msg msg-ok";
+        msg.textContent = `Verified match: ${counted.toFixed(1)} sets matches system balance for ${prod.name}.`;
+        return;
+      }
+
+      await sbClient.from("pending_approvals").insert({
+        approval_type: "stock_count_discrepancy",
+        status: "pending",
+        requested_by: currentProfile.id,
+        payload: {
+          product_id: prod.id,
+          product_name: prod.name,
+          pool,
+          system_sets: systemSets,
+          counted_sets: counted,
+          diff
+        }
+      });
+
+      await writeAudit("stock_count_discrepancy", "products", prod.id, { pool, system_sets: systemSets, counted_sets: counted, diff });
+      msg.className = "msg msg-warn";
+      msg.textContent = `Recorded count (${counted.toFixed(1)} vs ${systemSets.toFixed(1)} system; diff ${diff > 0 ? "+" : ""}${diff.toFixed(1)}). Sent to Owner for review.`;
+    }
+
+    async function decideStockCount(approvalId, approved) {
+      const { data: appr } = await sbClient
+        .from("pending_approvals")
+        .select("*")
+        .eq("id", approvalId)
+        .single();
+      if (!appr) return;
+
+      const d = appr.payload || {};
+      await sbClient
+        .from("pending_approvals")
+        .update({ status: approved ? "approved" : "rejected", reviewed_by: currentProfile.id })
+        .eq("id", appr.id);
+
+      if (approved && d.product_id && d.pool) {
+        await sbClient
+          .from("products")
+          .update({ [d.pool]: Number(d.counted_sets || 0) })
+          .eq("id", d.product_id);
+      }
+
+      await writeAudit(approved ? "approve_stock_count" : "reject_stock_count", "pending_approvals", appr.id, d);
+      await selectSection("stock_count");
+    }
+
+    async function renderActivityLogSection() {
+      const { data: logs, error } = await sbClient
+        .from("audit_logs")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(25);
+
+      if (error) {
+        document.getElementById("sectionBody").innerHTML = `<div class="msg msg-err">${error.message}</div>`;
+        return;
+      }
+
+      document.getElementById("sectionBody").innerHTML = (!logs || logs.length === 0)
+        ? `<div class="info-box">No activity logs yet.</div>`
+        : logs.map(l => `<div class="info-box">
+            <strong>${l.action_type}</strong> • <span style="font-size:0.78rem; color:#64748b;">${new Date(l.created_at).toLocaleString()}</span><br/>
+            <span style="font-size:0.82rem; color:#334155;">${JSON.stringify(l.details || {})}</span>
+          </div>`).join("");
     }
 
     (async function restoreSession() {
