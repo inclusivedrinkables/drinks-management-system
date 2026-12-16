@@ -41,7 +41,7 @@
     }
     .msg {
       margin-top: 10px; padding: 10px; border-radius: 8px;
-      font-size: 0.88rem; line-height: 1.4; display: none;
+      font-size: 0.88rem; line-height: 1.4; display: none; word-break: break-word;
     }
     .msg-err { display: block; background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
     .msg-ok { display: block; background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
@@ -104,16 +104,15 @@
   <div id="bottomNav" class="nav-bar" style="display:none;"></div>
 
   <script>
-    // Real Supabase project configuration[span_3](start_span)[span_3](end_span)[span_4](start_span)[span_4](end_span)
-    const SUPABASE_URL = "https://ouxfeayillwysyswswcj.supabase.co";
-    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rC7qEz3YsBZfXN9Ern2iKA_JbPT_qhM";
+    // Supabase project credentials
+    const SUPABASE_URL = "https://ouxfeayillwysyswswcj.supabase.co";[span_2](start_span)[span_2](end_span)
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rC7qEz3YsBZfXN9Ern2iKA_JbPT_qhM";[span_3](start_span)[span_3](end_span)
 
     const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
     let currentProfile = null;
     let currentSectionKey = null;
 
-    // Navigation items mapped to allowed roles
     const ALL_SECTIONS = [
       { key: "dashboard", label: "Dashboard", roles: ["owner"] },
       { key: "products", label: "Products", roles: ["owner", "stock_officer", "sales_officer"] },
@@ -139,7 +138,7 @@
     }
 
     async function signInUser() {
-      const email = document.getElementById("loginEmail").value.trim();
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
       const password = document.getElementById("loginPassword").value;
       const btn = document.getElementById("loginBtn");
 
@@ -150,20 +149,20 @@
 
       btn.disabled = true;
       btn.textContent = "Signing in...";
-      showLoginMsg("ok", "");
       document.getElementById("loginMsg").className = "msg";
 
       const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
 
-      btn.disabled = false;
-      btn.textContent = "Sign In";
-
       if (error) {
+        btn.disabled = false;
+        btn.textContent = "Sign In";
         showLoginMsg("err", "Login failed: " + error.message);
         return;
       }
 
       await loadUserProfileAndApp(data.user);
+      btn.disabled = false;
+      btn.textContent = "Sign In";
     }
 
     async function signOutUser() {
@@ -176,24 +175,29 @@
       document.getElementById("loginView").style.display = "block";
       document.getElementById("userHeaderSub").textContent = "Sign in required";
       document.getElementById("loginPassword").value = "";
+      document.getElementById("loginMsg").className = "msg";
     }
 
     async function loadUserProfileAndApp(user) {
-      const { data: profile, error } = await sbClient
+      const { data: profiles, error } = await sbClient
         .from("profiles")
         .select("id, full_name, role, is_active")
-        .eq("id", user.id)
-        .single();
+        .eq("id", user.id);
 
-      if (error || !profile || !profile.is_active) {
-        showLoginMsg("err", "Account profile not found or inactive. Contact the owner.");
+      if (error) {
+        showLoginMsg("err", "Profile lookup error: " + error.message);
+        return;
+      }
+
+      const profile = profiles && profiles[0];
+      if (!profile || !profile.is_active) {
+        showLoginMsg("err", "No active profile found for user ID: " + user.id);
         await sbClient.auth.signOut();
         return;
       }
 
       currentProfile = profile;
 
-      // Record login in audit_logs
       await sbClient.from("audit_logs").insert({
         actor_id: profile.id,
         action_type: "user_login",
@@ -254,7 +258,6 @@
         `<strong>Foundation Ready for ${sec ? sec.label : key}.</strong><br/>${notes[key] || ""}`;
     }
 
-    // Check if an active session already exists on page load
     (async function initSession() {
       const { data } = await sbClient.auth.getSession();
       if (data && data.session && data.session.user) {
@@ -265,4 +268,4 @@
 </body>
 </html>
 
-  
+   
